@@ -41,6 +41,10 @@ export type ClientConfig = {
       light: ThemeColors;
     };
   };
+  license: {
+    url: string;
+    lsKey: string;
+  };
 };
 
 const CONFIG: ClientConfig = {
@@ -98,6 +102,10 @@ const CONFIG: ClientConfig = {
         shadow: "0 10px 30px rgba(16,24,40,.1)",
       },
     },
+  },
+  license: {
+    url: "https://ahmedalavi.github.io/median_data/median_license.json",
+    lsKey: "median:license",
   },
 };
 

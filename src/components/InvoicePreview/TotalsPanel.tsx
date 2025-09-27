@@ -84,11 +84,11 @@ export default function TotalsPanel({
         style={{ fontSize: 11, color: colors.subtext }}
       >
         <div>
-          <div>Bank Name: ${CONFIG.bank_account.bank_name}</div>
-          <div>Account Name: ${CONFIG.bank_account.account_name}</div>
-          <div>Account Number: ${CONFIG.bank_account.account_number}</div>
-          <div>Branch: ${CONFIG.bank_account.branch}</div>
-          <div>SWIFT/BIC: ${CONFIG.bank_account.swift_bic}</div>
+          <div>Bank Name: {CONFIG.bank_account.bank_name}</div>
+          <div>Account Name: {CONFIG.bank_account.account_name}</div>
+          <div>Account Number: {CONFIG.bank_account.account_number}</div>
+          <div>Branch: {CONFIG.bank_account.branch}</div>
+          <div>SWIFT/BIC: {CONFIG.bank_account.swift_bic}</div>
         </div>
         <div className="text-right">
           <div>Thank you for your business.</div>

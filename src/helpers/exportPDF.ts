@@ -11,6 +11,26 @@ import CONFIG from "../config/defaults";
 import type { Colors, LineItem, ThemeMode } from "../types";
 import type { Agency, Client, InvoiceMeta } from "../types/invoiceForm";
 
+async function ensureDecoded(src: string): Promise<void> {
+  const img = new Image();
+  img.src = src;
+  // Safari/iOS sometimes lacks HTMLImageElement.decode()
+  // so we fall back to load/error events.
+  const anyImg = img as HTMLImageElement;
+  if (anyImg.decode) {
+    try {
+      await anyImg.decode();
+    } catch {
+      /* ignore */
+    }
+  } else {
+    await new Promise<void>((res) => {
+      img.onload = () => res();
+      img.onerror = () => res();
+    });
+  }
+}
+
 export const exportPDF = async (
   colors: Colors,
   theme: ThemeMode,
@@ -37,7 +57,7 @@ export const exportPDF = async (
     price: 1000,
   }));
 
-  const testPage = buildExportPageNode({
+  const testPage = await buildExportPageNode({
     colors,
     theme,
     agency,
@@ -93,20 +113,21 @@ export const exportPDF = async (
   );
 
   // ----- 3) Build real pages -----
-  const realPages: HTMLDivElement[] = pagesOfItems.map(
-    (pageItems) =>
-      buildExportPageNode({
+  const realPages: HTMLDivElement[] = (await Promise.all(
+    pagesOfItems.map(async (pageItems) => {
+      return buildExportPageNode({
         colors,
         theme,
         agency,
         client,
         invoiceMeta,
-        notes, // notes appear later on last page; adding here doesn’t hurt but we’ll render totals later
+        notes,
         currencyFmt,
         logoDataUrl,
         pageItems,
-      }) as HTMLDivElement
-  );
+      });
+    })
+  )) as HTMLDivElement[];
 
   // Append totals/notes on the **last page only**
   const isMulti = realPages.length > 0;
@@ -231,7 +252,7 @@ export const exportPDF = async (
 
     // Render to PNG
     const dataUrl = await toPng(node, {
-      cacheBust: true,
+      cacheBust: false,
       backgroundColor: colors.bg,
       pixelRatio: 2, // crisp
       width: A4_PAGE_WIDTH_PX,
@@ -268,7 +289,7 @@ export const exportPDF = async (
   pdf.save(`${invoiceMeta.number || "invoice"}.pdf`);
 };
 
-function buildExportPageNode({
+async function buildExportPageNode({
   colors,
   theme,
   agency,
@@ -370,6 +391,7 @@ function buildExportPageNode({
 
   const right = document.createElement("div");
   if (logoDataUrl) {
+    await ensureDecoded(logoDataUrl);
     const img = document.createElement("img");
     img.src = logoDataUrl;
     img.alt = "Logo";

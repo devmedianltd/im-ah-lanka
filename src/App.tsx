@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Download, Sun, Moon } from "lucide-react";
-import Particles from "react-tsparticles";
 import medianLogoUrl from "./assets/median-logo.png";
 import type { LineItem } from "./types";
 import InvoiceHeader from "./components/InvoicePreview/InvoiceHeader";
@@ -13,6 +12,17 @@ import { uid } from "./helpers";
 import { useCurrencyFormatter } from "./hooks/useCurrencyFormatter";
 import { exportPDF } from "./helpers/exportPDF";
 import ExportRender from "./components/export/ExportRender";
+import LicenseGate from "./components/LicenseGate";
+import InfoLockScreen from "./components/InfoLockScreen";
+import {
+  fetchLicense,
+  loadCached,
+  saveCached,
+  shouldLock,
+  sha256Hex,
+  type LicenseFile,
+  type CachedLicense,
+} from "./utils/license";
 
 // ---- Main Component ----
 export default function MedianInvoiceCreator() {
@@ -83,266 +93,355 @@ export default function MedianInvoiceCreator() {
   const updateItem = (id: string, patch: Partial<LineItem>) =>
     setItems((p) => p.map((i) => (i.id === id ? { ...i, ...patch } : i)));
 
+  // License related stuff
+  const { url, lsKey } = CONFIG.license;
+  const [license, setLicense] = useState<ReturnType<typeof loadCached> | null>(
+    null
+  );
+  const [locked, setLocked] = useState(true);
+  const [message, setMessage] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    let mounted = true;
+
+    (async () => {
+      const cached = loadCached(lsKey) || null;
+
+      try {
+        const file: LicenseFile = await fetchLicense(url);
+
+        // keep prior grant only if version & pin are unchanged
+        const sameVersion = cached?.file?.version === file.version;
+        const samePin = cached?.file?.pin_sha256 === file.pin_sha256;
+        const carryGrant = sameVersion && samePin ? cached?.granted : undefined;
+
+        const fresh: CachedLicense = {
+          lastSeenAt: new Date().toISOString(),
+          file,
+          granted: carryGrant,
+        };
+
+        if (!mounted) return;
+
+        setLicense(fresh);
+        saveCached(lsKey, fresh);
+        setMessage(file.message);
+
+        const status = shouldLock(fresh);
+        setLocked(status.locked);
+        // optional: track reason if you want to control UI
+        // setLockReason(status.reason);
+      } catch {
+        // offline/failed: use cached if any
+        if (cached) {
+          if (!mounted) return;
+
+          setLicense(cached);
+          setMessage(cached.file.message);
+
+          const status = shouldLock(cached);
+          setLocked(status.locked);
+          // setLockReason(status.reason);
+        } else {
+          // first load offline -> keep locked
+          if (!mounted) return;
+          setLocked(true);
+          // setLockReason("pin-required"); // or undefined
+        }
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [url, lsKey]);
+
+  const status = useMemo(
+    () =>
+      license
+        ? shouldLock(license)
+        : { locked: true as const, reason: "pin-required" as const },
+    [license]
+  );
+
+  async function handlePinSubmit(pin: string): Promise<string | null> {
+    if (!license) return "License not loaded.";
+    const inputHash = await sha256Hex(pin.trim());
+    if (inputHash !== license.file.pin_sha256) return "Incorrect PIN.";
+
+    const updated: CachedLicense = {
+      ...license,
+      granted: { at: new Date().toISOString() },
+    };
+    setLicense(updated);
+    saveCached(lsKey, updated);
+
+    const status = shouldLock(updated);
+    setLocked(status.locked); // should become false now
+    return null;
+  }
+
   return (
-    <div
-      className="relative min-h-screen w-full overflow-hidden text-white"
-      style={{ backgroundColor: "#000" }}
-    >
-      {/* Particles background */}
-      <Particles
-        id="tsparticles"
-        className="absolute inset-0"
-        options={{
-          background: { color: { value: "#000000" } },
-          fullScreen: { enable: false },
-          fpsLimit: 60,
-          particles: {
-            number: { value: 40, density: { enable: true, area: 800 } },
-            color: { value: ["#ffffff", colors.accentA, colors.accentB] },
-            opacity: { value: 0.25 },
-            size: { value: { min: 1, max: 3 } },
-            links: {
-              enable: true,
-              opacity: 0.15,
-              distance: 130,
-              color: "#ffffff",
-            },
-            move: { enable: true, speed: 0.8 },
-          },
-          detectRetina: true,
-        }}
+    // Page wrapper
+    <>
+      <LicenseGate
+        show={status.locked && status.reason === "pin-required"}
+        message={message}
+        onSubmit={handlePinSubmit}
       />
+      {status.locked && status.reason === "expired" && (
+        <InfoLockScreen title="Trial ended" body="Contact us to continue." />
+      )}
+      {status.locked &&
+        status.reason === "inactive" &&
+        !license?.file.pin_sha256 && (
+          <InfoLockScreen title="Account inactive" body="Contact support." />
+        )}
+      {!locked && (
+        <div
+          className="relative min-h-screen w-full overflow-hidden text-white"
+          style={{ backgroundColor: "#000" }}
+        >
+          {/* Page content */}
+          <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 md:px-6 lg:px-8">
+            <div className="mb-6 flex items-center justify-between">
+              <motion.h1
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4 }}
+                className="text-2xl font-semibold tracking-tight text-white/90 md:text-3xl"
+              >
+                Median{" "}
+                <span className="hidden md:inline">
+                  — Simple Invoice Creator
+                </span>
+              </motion.h1>
 
-      {/* Page content */}
-      <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 md:px-6 lg:px-8">
-        <div className="mb-6 flex items-center justify-between">
-          <motion.h1
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="text-2xl font-semibold tracking-tight text-white/90 md:text-3xl"
-          >
-            Median{" "}
-            <span className="hidden md:inline">— Simple Invoice Creator</span>
-          </motion.h1>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm hover:bg-white/20"
-              title="Toggle theme"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-              <span>{theme === "dark" ? "Light" : "Dark"}</span>
-            </button>
-            <button
-              onClick={() =>
-                exportPDF(
-                  colors,
-                  theme,
-                  agency,
-                  client,
-                  invoiceMeta,
-                  notes,
-                  currencyFmt,
-                  logoDataUrl,
-                  items,
-                  taxPct,
-                  discount
-                )
-              }
-              className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-black shadow hover:shadow-lg"
-            >
-              <Download className="h-4 w-4" />{" "}
-              <span className="hidden md:inline">Export</span> PDF
-            </button>
-          </div>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Left: Form */}
-          <InvoiceForm
-            agency={agency}
-            setAgency={setAgency}
-            client={client}
-            setClient={setClient}
-            invoiceMeta={invoiceMeta}
-            setInvoiceMeta={setInvoiceMeta}
-            taxPct={taxPct}
-            setTaxPct={setTaxPct}
-            discount={discount}
-            setDiscount={setDiscount}
-            notes={notes}
-            setNotes={setNotes}
-            items={items}
-            addItem={addItem}
-            removeItem={removeItem}
-            updateItem={updateItem}
-            logoDataUrl={logoDataUrl}
-            setLogoDataUrl={setLogoDataUrl}
-          />
-
-          {/* Right: Preview */}
-          <motion.div
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.35 }}
-            className="min-w-0 flex flex-col gap-4"
-          >
-            <div className="flex flex-wrap text-sm text-white/70">
-              <span className="mr-2">Subtotal:</span>
-              <strong className="text-white">{currencyFmt(subtotal)}</strong>
-              <span className="mx-2">•</span>
-              <span className="mr-2">Tax:</span>
-              <strong className="text-white">{currencyFmt(tax)}</strong>
-              <span className="mx-2">•</span>
-              <span className="mr-2">Total:</span>
-              <strong className="text-white">{currencyFmt(total)}</strong>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() =>
+                    setTheme((t) => (t === "dark" ? "light" : "dark"))
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-3 py-2 text-sm hover:bg-white/20"
+                  title="Toggle theme"
+                >
+                  {theme === "dark" ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                  <span>{theme === "dark" ? "Light" : "Dark"}</span>
+                </button>
+                <button
+                  onClick={() =>
+                    exportPDF(
+                      colors,
+                      theme,
+                      agency,
+                      client,
+                      invoiceMeta,
+                      notes,
+                      currencyFmt,
+                      logoDataUrl,
+                      items,
+                      taxPct,
+                      discount
+                    )
+                  }
+                  className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-black shadow hover:shadow-lg"
+                >
+                  <Download className="h-4 w-4" />{" "}
+                  <span className="hidden md:inline">Export</span> PDF
+                </button>
+              </div>
             </div>
 
-            <div
-              ref={previewRef}
-              id="invoice-preview"
-              className="relative rounded-2xl p-8 shadow-2xl"
-              style={{
-                width: "100%",
-                aspectRatio: "1/1.414",
-                backgroundColor: colors.bg,
-                color: colors.text,
-                boxShadow: colors.shadow,
-              }}
-            >
-              {/* Accent bars */}
-              <div
-                style={{
-                  position: "absolute",
-                  insetInline: 0,
-                  top: 0,
-                  height: 4,
-                  background: `linear-gradient(90deg, ${colors.accentA}, ${colors.accentB})`,
-                }}
-              />
-              <div
-                style={{
-                  position: "absolute",
-                  insetInline: 0,
-                  bottom: 0,
-                  height: 4,
-                  background: `linear-gradient(90deg, ${colors.accentB}, ${colors.accentA})`,
-                }}
-              />
-
-              {/* Header */}
-              <InvoiceHeader
-                colors={colors}
+            <div className="grid gap-6 md:grid-cols-2">
+              {/* Left: Form */}
+              <InvoiceForm
+                agency={agency}
+                setAgency={setAgency}
+                client={client}
+                setClient={setClient}
                 invoiceMeta={invoiceMeta}
-                logoDataUrl={logoDataUrl}
-              />
-
-              {/* Feature chips */}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {processChips.map((t) => (
-                  <span
-                    key={t}
-                    style={{
-                      fontSize: 11,
-                      color: colors.text,
-                      background: theme === "dark" ? "#15171C" : "#F3F4F6",
-                      border: `1px solid ${
-                        theme === "dark" ? colors.line : colors.line
-                      }`,
-                      padding: "6px 10px",
-                      borderRadius: 9999,
-                    }}
-                  >
-                    {t}
-                  </span>
-                ))}
-              </div>
-
-              {/* Agency / Client */}
-              <div className="mt-6 grid grid-cols-2 gap-4">
-                <div>
-                  <h3
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: 1,
-                      color: colors.subtext,
-                    }}
-                  >
-                    From
-                  </h3>
-                  <div
-                    className="mt-1"
-                    style={{ fontSize: 14, fontWeight: 600 }}
-                  >
-                    {agency.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: colors.subtext }}>
-                    {agency.address}
-                  </div>
-                  <div style={{ fontSize: 12, color: colors.subtext }}>
-                    {agency.email} · {agency.phone}
-                  </div>
-                  <div style={{ fontSize: 12, color: colors.subtext }}>
-                    {agency.website}
-                  </div>
-                </div>
-                <div>
-                  <h3
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: 1,
-                      color: colors.subtext,
-                    }}
-                  >
-                    Bill To
-                  </h3>
-                  <div
-                    className="mt-1"
-                    style={{ fontSize: 14, fontWeight: 600 }}
-                  >
-                    {client.name || "Client Name"}
-                  </div>
-                  <div style={{ fontSize: 12, color: colors.subtext }}>
-                    {client.address || "Address"}
-                  </div>
-                  <div style={{ fontSize: 12, color: colors.subtext }}>
-                    {client.email || "email@example.com"} · {client.phone || ""}
-                  </div>
-                </div>
-              </div>
-
-              {/* Items */}
-              <ItemsTable
-                items={items}
-                colors={colors}
-                currencyFmt={currencyFmt}
-              />
-
-              {/* Totals */}
-              <TotalsPanel
-                colors={colors}
-                notes={notes}
-                subtotal={subtotal}
-                tax={tax}
-                total={total}
+                setInvoiceMeta={setInvoiceMeta}
                 taxPct={taxPct}
+                setTaxPct={setTaxPct}
                 discount={discount}
-                currencyFmt={currencyFmt}
+                setDiscount={setDiscount}
+                notes={notes}
+                setNotes={setNotes}
+                items={items}
+                addItem={addItem}
+                removeItem={removeItem}
+                updateItem={updateItem}
+                logoDataUrl={logoDataUrl}
+                setLogoDataUrl={setLogoDataUrl}
               />
+
+              {/* Right: Preview */}
+              <motion.div
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.35 }}
+                className="min-w-0 flex flex-col gap-4"
+              >
+                <div className="flex flex-wrap text-sm text-white/70">
+                  <span className="mr-2">Subtotal:</span>
+                  <strong className="text-white">
+                    {currencyFmt(subtotal)}
+                  </strong>
+                  <span className="mx-2">•</span>
+                  <span className="mr-2">Tax:</span>
+                  <strong className="text-white">{currencyFmt(tax)}</strong>
+                  <span className="mx-2">•</span>
+                  <span className="mr-2">Total:</span>
+                  <strong className="text-white">{currencyFmt(total)}</strong>
+                </div>
+
+                <div
+                  ref={previewRef}
+                  id="invoice-preview"
+                  className="relative rounded-2xl p-8 shadow-2xl"
+                  style={{
+                    width: "100%",
+                    aspectRatio: "1/1.414",
+                    backgroundColor: colors.bg,
+                    color: colors.text,
+                    boxShadow: colors.shadow,
+                  }}
+                >
+                  {/* Accent bars */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      insetInline: 0,
+                      top: 0,
+                      height: 4,
+                      background: `linear-gradient(90deg, ${colors.accentA}, ${colors.accentB})`,
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: "absolute",
+                      insetInline: 0,
+                      bottom: 0,
+                      height: 4,
+                      background: `linear-gradient(90deg, ${colors.accentB}, ${colors.accentA})`,
+                    }}
+                  />
+
+                  {/* Header */}
+                  <InvoiceHeader
+                    colors={colors}
+                    invoiceMeta={invoiceMeta}
+                    logoDataUrl={logoDataUrl}
+                  />
+
+                  {/* Feature chips */}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {processChips.map((t) => (
+                      <span
+                        key={t}
+                        style={{
+                          fontSize: 11,
+                          color: colors.text,
+                          background: theme === "dark" ? "#15171C" : "#F3F4F6",
+                          border: `1px solid ${
+                            theme === "dark" ? colors.line : colors.line
+                          }`,
+                          padding: "6px 10px",
+                          borderRadius: 9999,
+                        }}
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Agency / Client */}
+                  <div className="mt-6 grid grid-cols-2 gap-4">
+                    <div>
+                      <h3
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          letterSpacing: 1,
+                          color: colors.subtext,
+                        }}
+                      >
+                        From
+                      </h3>
+                      <div
+                        className="mt-1"
+                        style={{ fontSize: 14, fontWeight: 600 }}
+                      >
+                        {agency.name}
+                      </div>
+                      <div style={{ fontSize: 12, color: colors.subtext }}>
+                        {agency.address}
+                      </div>
+                      <div style={{ fontSize: 12, color: colors.subtext }}>
+                        {agency.email} · {agency.phone}
+                      </div>
+                      <div style={{ fontSize: 12, color: colors.subtext }}>
+                        {agency.website}
+                      </div>
+                    </div>
+                    <div>
+                      <h3
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          letterSpacing: 1,
+                          color: colors.subtext,
+                        }}
+                      >
+                        Bill To
+                      </h3>
+                      <div
+                        className="mt-1"
+                        style={{ fontSize: 14, fontWeight: 600 }}
+                      >
+                        {client.name || "Client Name"}
+                      </div>
+                      <div style={{ fontSize: 12, color: colors.subtext }}>
+                        {client.address || "Address"}
+                      </div>
+                      <div style={{ fontSize: 12, color: colors.subtext }}>
+                        {client.email || "email@example.com"} ·{" "}
+                        {client.phone || ""}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Items */}
+                  <ItemsTable
+                    items={items}
+                    colors={colors}
+                    currencyFmt={currencyFmt}
+                  />
+
+                  {/* Totals */}
+                  <TotalsPanel
+                    colors={colors}
+                    notes={notes}
+                    subtotal={subtotal}
+                    tax={tax}
+                    total={total}
+                    taxPct={taxPct}
+                    discount={discount}
+                    currencyFmt={currencyFmt}
+                  />
+                </div>
+              </motion.div>
             </div>
-          </motion.div>
+          </div>
+          {/* Hidden container used only for export rendering */}
+          <ExportRender />
         </div>
-      </div>
-      {/* Hidden container used only for export rendering */}
-      <ExportRender />
-    </div>
+      )}{" "}
+      {/* your existing app */}
+    </>
   );
 }

@@ -38,9 +38,6 @@ type Props = {
   companiesUrl?: string;
 };
 
-const DEFAULT_COMPANIES_URL =
-  "https://ahmedalavi.github.io/median_data/invoice_companies.json";
-
 export default function InvoiceForm({
   agency,
   setAgency,
@@ -60,7 +57,7 @@ export default function InvoiceForm({
   updateItem,
   logoDataUrl,
   setLogoDataUrl,
-  companiesUrl = DEFAULT_COMPANIES_URL,
+  companiesUrl = CONFIG.defaults.companiesUrl,
 }: Props) {
   // companies (client presets)
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -103,7 +100,11 @@ export default function InvoiceForm({
 
         let data;
         try {
-          const res = await fetch(companiesUrl, { cache: "no-store" });
+          const res = await fetch(
+            CONFIG.defaults.companiesUrl ||
+              "https://ahmedalavi.github.io/median_data/test_companies.json",
+            { cache: "no-store" }
+          );
           if (!res.ok) throw new Error("Remote fetch failed");
           data = await res.json();
         } catch {

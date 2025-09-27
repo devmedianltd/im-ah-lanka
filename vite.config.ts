@@ -73,6 +73,17 @@ export default defineConfig({
               expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
+          // License ensure included
+          {
+            urlPattern: /https:\/\/your-domain\.com\/licenses\/.*\.json/,
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "license",
+              networkTimeoutSeconds: 2,
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
         ],
       },
     }),
