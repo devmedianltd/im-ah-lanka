@@ -54,15 +54,15 @@ const CONFIG: ClientConfig = {
       "Design. Develop. Maintain. Grow. Thank you for choosing Median. Payment is due within 7 days.",
     currency: "AED",
     companiesUrl:
-      "https://ahmedalavi.github.io/median_data/invoice_companies.json",
+      "https://devmedianltd.github.io/median_data/median_invoices/median/companies.json",
     logoPath: "/median_logo.svg",
   },
   agency: {
     name: "Median Ltd.",
     email: "hello@median.ltd",
-    phone: "+94 777 294 294",
+    phone: "+94 777 86 9242",
     address: "Kandy, Sri Lanka",
-    website: "median.ltd",
+    website: "www.median.ltd",
   },
   bank_account: {
     bank_name: "Commercial bank of Ceylon PLC",
@@ -104,7 +104,7 @@ const CONFIG: ClientConfig = {
     },
   },
   license: {
-    url: "https://ahmedalavi.github.io/median_data/median_license.json",
+    url: "https://devmedianltd.github.io/median_data/median_invoices/median/license.json",
     lsKey: "median:license",
   },
 };

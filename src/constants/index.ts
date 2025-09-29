@@ -7,3 +7,6 @@ export const PAGE_VERTICAL_PADDING = 48;
 
 // Fallback average row height for a line item in the printed table (px).
 export const FALLBACK_ROW_HEIGHT = 32;
+
+export const BASE_URL =
+  "https://raw.githubusercontent.com/devmedianltd/median_data/main/median_invoices/median/";
