@@ -1,5 +1,4 @@
 import jsPDF from "jspdf";
-import { toPng } from "html-to-image";
 import { uid, paginateItems } from ".";
 import {
   A4_PAGE_WIDTH_PX,
@@ -48,6 +47,15 @@ export const exportPDF = async (
   // We’ll quickly render one temporary page with a few rows to measure heights.
   const staging = document.getElementById("export-staging");
   if (!staging) return;
+
+  await document.fonts?.ready;
+  if (logoDataUrl) {
+    try {
+      await ensureDecoded(logoDataUrl);
+    } catch (e) {
+      console.log(e);
+    }
+  }
 
   // Minimal page with 6 rows to measure row height and available space
   const testItems: LineItem[] = Array.from({ length: 6 }).map((_, i) => ({
@@ -246,15 +254,24 @@ export const exportPDF = async (
   realPages.forEach((p) => staging.appendChild(p));
 
   // ----- 4) Render each page and build the PDF -----
-  const pdf = new jsPDF({ orientation: "p", unit: "pt", format: "a4" });
+  const pdf = new jsPDF({
+    orientation: "p",
+    unit: "pt",
+    format: "a4",
+    compress: true,
+  });
+
   for (let i = 0; i < realPages.length; i++) {
     const node = realPages[i];
 
     // Render to PNG
-    const dataUrl = await toPng(node, {
+    const dataUrl = await (
+      await import("html-to-image")
+    ).toJpeg(node, {
       cacheBust: false,
-      backgroundColor: colors.bg,
-      pixelRatio: 2, // crisp
+      backgroundColor: colors.bg, // force white background for best JPEG compression
+      quality: 0.72, // tweak 0.65–0.82 to balance size vs clarity
+      pixelRatio: 1.5,
       width: A4_PAGE_WIDTH_PX,
       height: A4_PAGE_HEIGHT_PX,
     });
@@ -274,19 +291,31 @@ export const exportPDF = async (
     if (i > 0) pdf.addPage();
     pdf.addImage(
       dataUrl,
-      "PNG",
+      "JPEG",
       (pageWidth - imgW) / 2,
       (pageHeight - imgH) / 2,
       imgW,
-      imgH
+      imgH,
+      undefined,
+      "FAST"
     );
   }
 
   // Cleanup
   realPages.forEach((p) => staging.removeChild(p));
 
-  // Save
-  pdf.save(`${invoiceMeta.number || "invoice"}.pdf`);
+  // Output blob
+  const blob = pdf.output("blob");
+  const filename = `${invoiceMeta.number || "invoice"}.pdf`;
+
+  // On iOS Safari, open native Share instead of the in-browser blob viewer
+  if (isIOS()) {
+    const shared = await trySharePDF(blob, filename, CONFIG.agency.name);
+    if (shared) return; // done, no need to save
+  }
+
+  // Default desktop / Android download
+  pdf.save(filename);
 };
 
 async function buildExportPageNode({
@@ -403,7 +432,7 @@ async function buildExportPageNode({
     right.appendChild(img);
   } else {
     const ph = document.createElement("div");
-    ph.textContent = "LOGO";
+    ph.textContent = CONFIG.agency.name;
     Object.assign(ph.style, {
       height: "48px",
       width: "48px",
@@ -619,4 +648,29 @@ async function buildExportPageNode({
   // We'll append totals externally when we build the *last* page.
 
   return page;
+}
+
+function isIOS() {
+  return (
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+async function trySharePDF(blob: Blob, filename: string, agencyName?: string) {
+  const file = new File([blob], filename, { type: "application/pdf" });
+
+  const caption = agencyName
+    ? `📄 Invoice from ${agencyName}\n\nThank you for your business!`
+    : "📄 Your invoice is attached.";
+
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({
+      files: [file],
+      title: filename,
+      text: caption,
+    });
+    return true;
+  }
+  return false;
 }
