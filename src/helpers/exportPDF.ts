@@ -401,7 +401,6 @@ async function buildExportPageNode({
   logoDataUrl,
   pageItems,
   vehicle,
-  declarationText,
 }: {
   colors: Colors;
   theme: ThemeMode;

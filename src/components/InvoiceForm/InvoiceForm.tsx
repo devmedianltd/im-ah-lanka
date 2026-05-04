@@ -8,7 +8,6 @@ import NumberInput from "../ui/NumberInput";
 import ItemsEditor from "./ItemsEditor";
 import { motion } from "framer-motion";
 import type { Client, InvoiceMeta, Vehicle } from "../../types/invoiceForm";
-import CONFIG from "../../config/defaults";
 
 type Props = {
   // state (lifted from App)

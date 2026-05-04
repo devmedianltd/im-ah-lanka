@@ -1,6 +1,5 @@
 import Row from "../ui/Row";
 import type { Colors } from "../../types";
-import CONFIG from "../../config/defaults";
 
 type Props = {
   colors: Colors;
