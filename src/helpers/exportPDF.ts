@@ -8,7 +8,12 @@ import {
 } from "../constants";
 import CONFIG from "../config/defaults";
 import type { Colors, LineItem, ThemeMode } from "../types";
-import type { Agency, Client, InvoiceMeta } from "../types/invoiceForm";
+import type {
+  Agency,
+  Client,
+  InvoiceMeta,
+  Vehicle,
+} from "../types/invoiceForm";
 
 async function ensureDecoded(src: string): Promise<void> {
   const img = new Image();
@@ -41,7 +46,9 @@ export const exportPDF = async (
   logoDataUrl: string | null,
   items: LineItem[],
   taxPct: number | string,
-  discount: number | string
+  discount: number | string,
+  vehicle: Vehicle,
+  declarationText: string
 ) => {
   // ----- 1) Figure out how many rows fit -----
   // We’ll quickly render one temporary page with a few rows to measure heights.
@@ -75,6 +82,8 @@ export const exportPDF = async (
     currencyFmt,
     logoDataUrl,
     pageItems: testItems,
+    vehicle,
+    declarationText,
   });
 
   staging.appendChild(testPage);
@@ -133,6 +142,8 @@ export const exportPDF = async (
         currencyFmt,
         logoDataUrl,
         pageItems,
+        vehicle,
+        declarationText,
       });
     })
   )) as HTMLDivElement[];
@@ -208,7 +219,7 @@ export const exportPDF = async (
     totalsCol.appendChild(mkRow("Subtotal", currencyFmt(subtotalVal)));
     totalsCol.appendChild(mkRow(`Tax (${taxPct || 0}%)`, currencyFmt(taxVal)));
     totalsCol.appendChild(
-      mkRow("Discount", `- ${currencyFmt(Number(discount) || 0)}`)
+      mkRow("Lease Amount", `- ${currencyFmt(Number(discount) || 0)}`)
     );
     const sep = document.createElement("div");
     sep.style.borderTop = `1px solid ${colors.line}`;
@@ -247,6 +258,67 @@ export const exportPDF = async (
 
     footer.appendChild(f1);
     footer.appendChild(f2);
+
+    // ----- DECLARATION -----
+    const declarationWrap = document.createElement("div");
+    declarationWrap.style.marginTop = "24px";
+    declarationWrap.style.fontSize = "12px";
+    declarationWrap.style.lineHeight = "1.6";
+
+    const declTitle = document.createElement("div");
+    declTitle.textContent = "Declaration";
+    declTitle.style.fontWeight = "700";
+    declTitle.style.marginBottom = "6px";
+
+    const declText = document.createElement("p");
+
+    // 👉 use custom OR fallback
+    const declaration =
+      declarationText ||
+      `I, ${client.name || "________________"} (NIC: ${
+        client.nic_number || "________________"
+      }), hereby confirm that I have inspected the above-mentioned vehicle and am fully satisfied with its condition at the time of purchase. I acknowledge receipt of the vehicle and accept full responsibility from this date onward.
+
+I further confirm that I have no claims, financial or otherwise, against the seller, ${
+        agency.name
+      }, regarding this vehicle in the future.`;
+
+    declText.textContent = declaration;
+    declText.style.whiteSpace = "pre-line";
+
+    declarationWrap.appendChild(declTitle);
+    declarationWrap.appendChild(declText);
+
+    // ----- SIGNATURES -----
+    const signWrap = document.createElement("div");
+    signWrap.style.display = "grid";
+    signWrap.style.gridTemplateColumns = "1fr 1fr";
+    signWrap.style.marginTop = "24px";
+    signWrap.style.textAlign = "center";
+
+    const makeSign = (label: string) => {
+      const div = document.createElement("div");
+
+      const line = document.createElement("div");
+      line.style.borderTop = `1px solid ${colors.line}`;
+      line.style.margin = "24px auto 6px";
+      line.style.width = "160px";
+
+      const txt = document.createElement("div");
+      txt.textContent = label;
+
+      div.appendChild(line);
+      div.appendChild(txt);
+
+      return div;
+    };
+
+    signWrap.appendChild(makeSign("Seller Signature"));
+    signWrap.appendChild(makeSign("Customer Signature"));
+
+    declarationWrap.appendChild(signWrap);
+
+    lastPage.appendChild(declarationWrap);
     lastPage.appendChild(footer);
   }
 
@@ -291,13 +363,13 @@ export const exportPDF = async (
     if (i > 0) pdf.addPage();
     pdf.addImage(
       dataUrl,
-      "JPEG",
-      (pageWidth - imgW) / 2,
-      (pageHeight - imgH) / 2,
-      imgW,
-      imgH,
+      "PNG", // 🔥 better for sharp text & logos
+      0, // align to page (no weird scaling)
+      0,
+      pageWidth,
+      pageHeight,
       undefined,
-      "FAST"
+      "SLOW" // 🔥 highest quality
     );
   }
 
@@ -328,6 +400,8 @@ async function buildExportPageNode({
   currencyFmt,
   logoDataUrl,
   pageItems,
+  vehicle,
+  declarationText,
 }: {
   colors: Colors;
   theme: ThemeMode;
@@ -338,6 +412,8 @@ async function buildExportPageNode({
   currencyFmt: (n: number) => string;
   logoDataUrl: string | null;
   pageItems: LineItem[];
+  vehicle?: Vehicle;
+  declarationText: string;
 }) {
   const page = document.createElement("div");
   page.style.width = `${A4_PAGE_WIDTH_PX}px`;
@@ -425,7 +501,7 @@ async function buildExportPageNode({
     img.src = logoDataUrl;
     img.alt = "Logo";
     Object.assign(img.style, {
-      height: "48px",
+      height: "160px",
       width: "auto",
       objectFit: "contain",
     });
@@ -495,15 +571,20 @@ async function buildExportPageNode({
   fromAddr.textContent = agency.address;
   Object.assign(fromAddr.style, { fontSize: "12px", color: colors.subtext });
   const fromEP = document.createElement("div");
-  fromEP.textContent = `${agency.email} · ${agency.phone}`;
+  fromEP.textContent = agency.email;
   Object.assign(fromEP.style, { fontSize: "12px", color: colors.subtext });
+  const fromPhn = document.createElement("div");
+  fromPhn.textContent = agency.phone;
+  Object.assign(fromPhn.style, { fontSize: "12px", color: colors.subtext });
   const fromWeb = document.createElement("div");
   fromWeb.textContent = agency.website;
   Object.assign(fromWeb.style, { fontSize: "12px", color: colors.subtext });
+
   from.appendChild(fromH);
   from.appendChild(fromName);
   from.appendChild(fromAddr);
   from.appendChild(fromEP);
+  from.appendChild(fromPhn);
   from.appendChild(fromWeb);
 
   const bill = document.createElement("div");
@@ -523,18 +604,66 @@ async function buildExportPageNode({
   billAddr.textContent = client.address || "Address";
   Object.assign(billAddr.style, { fontSize: "12px", color: colors.subtext });
   const billEP = document.createElement("div");
-  billEP.textContent = `${client.email || "email@example.com"} · ${
-    client.phone || ""
-  }`;
+  billEP.textContent = client.email;
   Object.assign(billEP.style, { fontSize: "12px", color: colors.subtext });
+  const billPhone = document.createElement("div");
+  billPhone.textContent = client.phone;
+  Object.assign(billPhone.style, { fontSize: "12px", color: colors.subtext });
   bill.appendChild(billH);
   bill.appendChild(billName);
   bill.appendChild(billAddr);
   bill.appendChild(billEP);
+  bill.appendChild(billPhone);
 
   twoCols.appendChild(from);
   twoCols.appendChild(bill);
   page.appendChild(twoCols);
+
+  // ----- VEHICLE DETAILS -----
+  if (vehicle) {
+    const vd = vehicle;
+
+    const vehicleWrap = document.createElement("div");
+    vehicleWrap.style.marginTop = "16px";
+    vehicleWrap.style.fontSize = "12px";
+
+    const title = document.createElement("div");
+    title.textContent = "Vehicle Details";
+    Object.assign(title.style, {
+      fontWeight: "700",
+      marginBottom: "6px",
+      color: colors.text,
+    });
+
+    const grid = document.createElement("div");
+    grid.style.display = "grid";
+    grid.style.gridTemplateColumns = "1fr 1fr";
+    grid.style.rowGap = "4px";
+
+    const add = (label: string, value?: string | number) => {
+      const div = document.createElement("div");
+      div.textContent = `${label}: ${value || "-"}`;
+      div.style.color = colors.subtext;
+      grid.appendChild(div);
+    };
+
+    add("Make", vd.make);
+    add("Model", vd.model);
+    add("Year", vd.year);
+    add("Reg No", vd.registration_number);
+    add("Chassis", vd.chassis_number);
+    add("Engine", vd.engine_number);
+    add("Mileage", vd.mileage);
+    add("Color", vd.color);
+    add("Fuel", vd.fuel_type);
+    add("Selling", vd.selling_price);
+    add("Lease", vd.lease_amount);
+
+    vehicleWrap.appendChild(title);
+    vehicleWrap.appendChild(grid);
+
+    page.appendChild(vehicleWrap);
+  }
 
   // ITEMS TABLE (always repeats header on new page)
   const tableWrap = document.createElement("div");

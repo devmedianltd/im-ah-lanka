@@ -4,8 +4,10 @@ import { Download, Sun, Moon } from "lucide-react";
 import medianLogoUrl from "./assets/median-logo.png";
 import type { LineItem } from "./types";
 import InvoiceHeader from "./components/InvoicePreview/InvoiceHeader";
+import VehicleDetails from "./components/InvoicePreview/VehicleDetails";
 import ItemsTable from "./components/InvoicePreview/ItemsTable";
 import TotalsPanel from "./components/InvoicePreview/TotalsPanel";
+import DeclarationSection from "./components/InvoicePreview/DeclarationSection";
 import InvoiceForm from "./components/InvoiceForm/InvoiceForm";
 import CONFIG from "./config/defaults";
 import { uid } from "./helpers";
@@ -29,13 +31,29 @@ export default function MedianInvoiceCreator() {
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const colors = useMemo(() => CONFIG.ui.colors[theme], [theme]);
   const processChips = CONFIG.ui.processChips;
-  const [agency, setAgency] = useState(CONFIG.agency);
+  const [agency] = useState(CONFIG.agency);
+  const [declarationText, setDeclarationText] = useState<string>("");
 
   const [client, setClient] = useState({
     name: "",
     email: "",
     phone: "",
     address: "",
+    nic_number: "",
+  });
+
+  const [vehicle, setVehicle] = useState({
+    make: "",
+    model: "",
+    year: "",
+    registration_number: "",
+    chassis_number: "",
+    engine_number: "",
+    fuel_type: "",
+    mileage: 0,
+    color: "",
+    selling_price: 0,
+    lease_amount: 0,
   });
 
   const [invoiceMeta, setInvoiceMeta] = useState({
@@ -45,9 +63,24 @@ export default function MedianInvoiceCreator() {
     currency: "LKR",
   });
 
-  const [items, setItems] = useState<LineItem[]>([
-    { id: uid(), description: "Design & Prototyping", qty: 1, price: 75000 },
-  ]);
+  const [items, setItems] = useState<LineItem[]>([]);
+  const vehicleItem = useMemo(() => {
+    if (!vehicle?.selling_price) return null;
+
+    return {
+      id: uid(),
+      description: `Vehicle Sale - ${vehicle.make || ""} ${
+        vehicle.model || ""
+      } (${vehicle.year || ""})`,
+      qty: 1,
+      price: vehicle.selling_price,
+    };
+  }, [vehicle]);
+  useEffect(() => {
+    if (vehicleItem) {
+      setItems([vehicleItem]);
+    }
+  }, [vehicleItem]);
 
   const [taxPct, setTaxPct] = useState<number | string>(0);
   const [discount, setDiscount] = useState<number | string>(0);
@@ -211,10 +244,8 @@ export default function MedianInvoiceCreator() {
                 transition={{ duration: 0.4 }}
                 className="text-2xl font-semibold tracking-tight text-white/90 md:text-3xl"
               >
-                Median{" "}
-                <span className="hidden md:inline">
-                  — Simple Invoice Creator
-                </span>
+                {agency.name}{" "}
+                <span className="hidden md:inline">— Invoice Creator</span>
               </motion.h1>
 
               <div className="flex items-center gap-2">
@@ -245,7 +276,9 @@ export default function MedianInvoiceCreator() {
                       logoDataUrl,
                       items,
                       taxPct,
-                      discount
+                      discount,
+                      vehicle,
+                      declarationText
                     )
                   }
                   className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-black shadow hover:shadow-lg"
@@ -259,10 +292,10 @@ export default function MedianInvoiceCreator() {
             <div className="grid gap-6 md:grid-cols-2">
               {/* Left: Form */}
               <InvoiceForm
-                agency={agency}
-                setAgency={setAgency}
                 client={client}
                 setClient={setClient}
+                vehicle={vehicle}
+                setVehicle={setVehicle}
                 invoiceMeta={invoiceMeta}
                 setInvoiceMeta={setInvoiceMeta}
                 taxPct={taxPct}
@@ -277,6 +310,8 @@ export default function MedianInvoiceCreator() {
                 updateItem={updateItem}
                 logoDataUrl={logoDataUrl}
                 setLogoDataUrl={setLogoDataUrl}
+                declarationText={declarationText}
+                setDeclarationText={setDeclarationText}
               />
 
               {/* Right: Preview */}
@@ -330,14 +365,12 @@ export default function MedianInvoiceCreator() {
                       background: `linear-gradient(90deg, ${colors.accentB}, ${colors.accentA})`,
                     }}
                   />
-
                   {/* Header */}
                   <InvoiceHeader
                     colors={colors}
                     invoiceMeta={invoiceMeta}
                     logoDataUrl={logoDataUrl}
                   />
-
                   {/* Feature chips */}
                   <div className="mt-4 flex flex-wrap gap-2">
                     {processChips.map((t) => (
@@ -358,7 +391,6 @@ export default function MedianInvoiceCreator() {
                       </span>
                     ))}
                   </div>
-
                   {/* Agency / Client */}
                   <div className="mt-6 grid grid-cols-2 gap-4">
                     <div>
@@ -415,13 +447,14 @@ export default function MedianInvoiceCreator() {
                     </div>
                   </div>
 
+                  <VehicleDetails vehicle={vehicle} />
+
                   {/* Items */}
                   <ItemsTable
                     items={items}
                     colors={colors}
                     currencyFmt={currencyFmt}
                   />
-
                   {/* Totals */}
                   <TotalsPanel
                     colors={colors}
@@ -432,6 +465,14 @@ export default function MedianInvoiceCreator() {
                     taxPct={taxPct}
                     discount={discount}
                     currencyFmt={currencyFmt}
+                  />
+
+                  {/* Desclaration */}
+                  <DeclarationSection
+                    clientName={client.name}
+                    companyName={agency.name}
+                    clientNIC={client.nic_number}
+                    declarationText={declarationText}
                   />
                 </div>
               </motion.div>
