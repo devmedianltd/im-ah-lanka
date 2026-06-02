@@ -20,7 +20,7 @@ type Props = {
   taxPct: number | string;
   setTaxPct: (n: number) => void;
   discount: number | string;
-  setDiscount: (n: number) => void;
+  setDiscount: (n: number | string) => void;
   notes: string;
   setNotes: (s: string) => void;
 
@@ -92,17 +92,11 @@ export default function InvoiceForm({
           }
         />
         <div className="grid grid-cols-2 gap-3">
-          <NumberInput
-            label="Tax %"
-            value={taxPct}
-            onChange={setTaxPct}
-            min={0}
-          />
+          <NumberInput label="Tax %" value={taxPct} onChange={setTaxPct} />
           <NumberInput
             label="Lease Amount"
             value={discount}
             onChange={setDiscount}
-            min={0}
           />
         </div>
       </FieldRow>
@@ -223,8 +217,15 @@ export default function InvoiceForm({
             setVehicle({ ...vehicle, fuel_type: e.target.value })
           }
         />
+        <Input
+          label="Selling Price"
+          value={vehicle.selling_price}
+          onChange={(e: any) =>
+            setVehicle({ ...vehicle, selling_price: e.target.value })
+          }
+        />
       </FieldRow>
-      <FieldRow>
+      {/* <FieldRow>
         <Input
           label="Selling Price"
           value={vehicle.selling_price}
@@ -239,7 +240,7 @@ export default function InvoiceForm({
             setVehicle({ ...vehicle, lease_amount: e.target.value })
           }
         />
-      </FieldRow>
+      </FieldRow> */}
 
       <Divider />
 

@@ -84,6 +84,7 @@ export const exportPDF = async (
     pageItems: testItems,
     vehicle,
     declarationText,
+    discount,
   });
 
   staging.appendChild(testPage);
@@ -144,6 +145,7 @@ export const exportPDF = async (
         pageItems,
         vehicle,
         declarationText,
+        discount,
       });
     })
   )) as HTMLDivElement[];
@@ -401,6 +403,7 @@ async function buildExportPageNode({
   logoDataUrl,
   pageItems,
   vehicle,
+  discount,
 }: {
   colors: Colors;
   theme: ThemeMode;
@@ -413,6 +416,7 @@ async function buildExportPageNode({
   pageItems: LineItem[];
   vehicle?: Vehicle;
   declarationText: string;
+  discount: string | number;
 }) {
   const page = document.createElement("div");
   page.style.width = `${A4_PAGE_WIDTH_PX}px`;
@@ -478,21 +482,30 @@ async function buildExportPageNode({
     color: colors.subtext,
   });
 
-  left.appendChild(title);
-  left.appendChild(invNo);
-  left.appendChild(date);
+  const fromName = document.createElement("div");
+  fromName.textContent = agency.name;
+  Object.assign(fromName.style, { fontSize: "14px", fontWeight: "600" });
+  const fromAddr = document.createElement("div");
+  fromAddr.textContent = agency.address;
+  Object.assign(fromAddr.style, { fontSize: "12px", color: colors.subtext });
+  const fromEP = document.createElement("div");
+  fromEP.textContent = agency.email;
+  Object.assign(fromEP.style, { fontSize: "12px", color: colors.subtext });
+  const fromPhn = document.createElement("div");
+  fromPhn.textContent = agency.phone;
+  Object.assign(fromPhn.style, { fontSize: "12px", color: colors.subtext });
+  const fromWeb = document.createElement("div");
+  fromWeb.textContent = agency.website;
+  Object.assign(fromWeb.style, { fontSize: "12px", color: colors.subtext });
 
-  if (invoiceMeta.due) {
-    const due = document.createElement("div");
-    due.textContent = `Due: ${invoiceMeta.due}`;
-    Object.assign(due.style, {
-      marginTop: "4px",
-      fontSize: "12px",
-      color: colors.subtext,
-    });
-    left.appendChild(due);
-  }
+  // left.appendChild(fromH);
+  left.appendChild(fromName);
+  left.appendChild(fromAddr);
+  left.appendChild(fromEP);
+  left.appendChild(fromPhn);
+  left.appendChild(fromWeb);
 
+  // Header Logo
   const right = document.createElement("div");
   if (logoDataUrl) {
     await ensureDecoded(logoDataUrl);
@@ -544,7 +557,7 @@ async function buildExportPageNode({
     });
     chips.appendChild(chip);
   });
-  page.appendChild(chips);
+  left.appendChild(chips);
 
   // From / Bill To
   const twoCols = document.createElement("div");
@@ -553,81 +566,16 @@ async function buildExportPageNode({
   twoCols.style.gap = "16px";
   twoCols.style.marginTop = "24px";
 
-  const from = document.createElement("div");
-  const fromH = document.createElement("h3");
-  fromH.textContent = "From";
-  Object.assign(fromH.style, {
-    fontSize: "12px",
-    fontWeight: "700",
-    letterSpacing: "1px",
-    color: colors.subtext,
-    margin: "0 0 4px 0",
-  });
-  const fromName = document.createElement("div");
-  fromName.textContent = agency.name;
-  Object.assign(fromName.style, { fontSize: "14px", fontWeight: "600" });
-  const fromAddr = document.createElement("div");
-  fromAddr.textContent = agency.address;
-  Object.assign(fromAddr.style, { fontSize: "12px", color: colors.subtext });
-  const fromEP = document.createElement("div");
-  fromEP.textContent = agency.email;
-  Object.assign(fromEP.style, { fontSize: "12px", color: colors.subtext });
-  const fromPhn = document.createElement("div");
-  fromPhn.textContent = agency.phone;
-  Object.assign(fromPhn.style, { fontSize: "12px", color: colors.subtext });
-  const fromWeb = document.createElement("div");
-  fromWeb.textContent = agency.website;
-  Object.assign(fromWeb.style, { fontSize: "12px", color: colors.subtext });
-
-  from.appendChild(fromH);
-  from.appendChild(fromName);
-  from.appendChild(fromAddr);
-  from.appendChild(fromEP);
-  from.appendChild(fromPhn);
-  from.appendChild(fromWeb);
-
-  const bill = document.createElement("div");
-  const billH = document.createElement("h3");
-  billH.textContent = "Bill To";
-  Object.assign(billH.style, {
-    fontSize: "12px",
-    fontWeight: "700",
-    letterSpacing: "1px",
-    color: colors.subtext,
-    margin: "0 0 4px 0",
-  });
-  const billName = document.createElement("div");
-  billName.textContent = client.name || "Client Name";
-  Object.assign(billName.style, { fontSize: "14px", fontWeight: "600" });
-  const billAddr = document.createElement("div");
-  billAddr.textContent = client.address || "Address";
-  Object.assign(billAddr.style, { fontSize: "12px", color: colors.subtext });
-  const billEP = document.createElement("div");
-  billEP.textContent = client.email;
-  Object.assign(billEP.style, { fontSize: "12px", color: colors.subtext });
-  const billPhone = document.createElement("div");
-  billPhone.textContent = client.phone;
-  Object.assign(billPhone.style, { fontSize: "12px", color: colors.subtext });
-  bill.appendChild(billH);
-  bill.appendChild(billName);
-  bill.appendChild(billAddr);
-  bill.appendChild(billEP);
-  bill.appendChild(billPhone);
-
-  twoCols.appendChild(from);
-  twoCols.appendChild(bill);
-  page.appendChild(twoCols);
-
   // ----- VEHICLE DETAILS -----
   if (vehicle) {
     const vd = vehicle;
 
     const vehicleWrap = document.createElement("div");
     vehicleWrap.style.marginTop = "16px";
-    vehicleWrap.style.fontSize = "12px";
+    vehicleWrap.style.fontSize = "14px";
 
     const title = document.createElement("div");
-    title.textContent = "Vehicle Details";
+    title.textContent = "Sale Details";
     Object.assign(title.style, {
       fontWeight: "700",
       marginBottom: "6px",
@@ -636,7 +584,7 @@ async function buildExportPageNode({
 
     const grid = document.createElement("div");
     grid.style.display = "grid";
-    grid.style.gridTemplateColumns = "1fr 1fr";
+    grid.style.gridTemplateColumns = "1fr";
     grid.style.rowGap = "4px";
 
     const add = (label: string, value?: string | number) => {
@@ -646,6 +594,8 @@ async function buildExportPageNode({
       grid.appendChild(div);
     };
 
+    add("Client Name", client.name);
+    add("Client NIC", client.nic_number);
     add("Make", vd.make);
     add("Model", vd.model);
     add("Year", vd.year);
@@ -655,8 +605,8 @@ async function buildExportPageNode({
     add("Mileage", vd.mileage);
     add("Color", vd.color);
     add("Fuel", vd.fuel_type);
-    add("Selling", vd.selling_price);
-    add("Lease", vd.lease_amount);
+    add("Selling Price", vd.selling_price);
+    add("Lease Amount", discount);
 
     vehicleWrap.appendChild(title);
     vehicleWrap.appendChild(grid);

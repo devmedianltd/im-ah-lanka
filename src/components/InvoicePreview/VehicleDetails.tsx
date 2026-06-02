@@ -1,20 +1,24 @@
 import React from "react";
-import type { Vehicle } from "../../types/invoiceForm";
+import type { Client, Vehicle } from "../../types/invoiceForm";
 
 interface Props {
   vehicle?: Vehicle;
+  client?: Client;
 }
 
-const VehicleDetails: React.FC<Props> = ({ vehicle }) => {
-  if (!vehicle) return null;
+const VehicleDetails: React.FC<Props> = ({ vehicle, client }) => {
+  if (!vehicle || !client) return null;
 
   //   const vd = vehicle;
 
   return (
     <div className="mt-6">
-      <h4 className="text-sm font-semibold mb-2 opacity-90">Vehicle Details</h4>
+      <h4 className="text-sm font-semibold mb-2 opacity-90">Sale Details</h4>
 
       <div className="grid grid-cols-2 gap-y-1 text-xs opacity-80">
+        <div>Client Name: {client.name || "-"}</div>
+        <div>Client NIC: {client.nic_number || "-"}</div>
+        <div>Client Address: {client.address || "-"}</div>
         <div>Make: {vehicle.make || "-"}</div>
         <div>Model: {vehicle.model || "-"}</div>
 

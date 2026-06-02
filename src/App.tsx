@@ -82,8 +82,8 @@ export default function MedianInvoiceCreator() {
     }
   }, [vehicleItem]);
 
-  const [taxPct, setTaxPct] = useState<number | string>(0);
-  const [discount, setDiscount] = useState<number | string>(0);
+  const [taxPct, setTaxPct] = useState<number | string>("");
+  const [discount, setDiscount] = useState<number | string>("");
   const [notes, setNotes] = useState<string>(CONFIG.defaults.notes);
 
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(medianLogoUrl);
@@ -447,7 +447,7 @@ export default function MedianInvoiceCreator() {
                     </div>
                   </div>
 
-                  <VehicleDetails vehicle={vehicle} />
+                  <VehicleDetails vehicle={vehicle} client={client} />
 
                   {/* Items */}
                   <ItemsTable
